@@ -426,7 +426,7 @@
     return `<div class="giai">${h}</div>`;
   }
 
-  // 02/12 (anh Sơn duyệt): gói Nên làm → trích danh mục hàng Chương IV (tên, ĐVT, khối lượng) + địa điểm và
+  // 02/12 (anh Sơn duyệt; 03/12 mở cho mọi gói): trích danh mục hàng Chương IV (tên, ĐVT, khối lượng) + địa điểm và
   // thời gian giao hàng ghi ngắn. Chỉ vẽ dữ liệu cổng soạn sẵn (danh_muc_hang), không tự suy luận.
   const SO_DONG_HIEN = 15;
   function gonDiaDiem(s) {
@@ -522,7 +522,7 @@
       ${khoiAi(du.danh_gia_ai)}
       ${nutAi(du)}
       ${bangKiem(du, { chiLoi: dt })}
-      ${k === "nen_lam" ? bangHang(du) : ""}
+      ${bangHang(du)}
       ${dt && du.bang_kiem ? `<div class="ghi">Xem nguyên văn hồ sơ và ảnh chụp: mở trên máy tính.</div>` : ""}
       ${du.ban_cu ? `<details class="ban-cu"><summary>Bản trước (lần ${thoat(du.ban_cu.phien_ban)}): ${thoat(TEN_NHOM[du.ban_cu.nhom_hien_thi] ?? "")}</summary>
         <div class="meta">${thoat(du.ban_cu.mot_dong ?? "")}</div>${bangKiem({ bang_kiem: du.ban_cu.bang_kiem }, { chiLoi: dt })}</details>` : ""}
