@@ -124,6 +124,7 @@
     /* 04/12: hàng xưởng làm được */
     table.dm tr.xuong td { background: var(--vang-nen); }
     .xuong-tag { font-size: 12.5px; font-weight: 600; color: var(--vang); margin-top: 3px; }
+    .xuong-tag.it { color: var(--phu); font-weight: 400; } .xuong-tom.it { background: var(--xam-nen); color: var(--phu); }
     .xuong-tom { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--vang-nen); color: var(--vang); font-weight: 600; font-size: 14px; }
     .muc-hdtt { margin-top: 4px; font-size: 14.5px; color: var(--phu); } .muc-hdtt b { color: var(--chu); }
     /* 02/12: bảng trích danh mục hàng (Chương IV) cho gói Nên làm. */
@@ -210,15 +211,15 @@
     const capNhat = () => {
       for (const [kh, x] of Object.entries(daXet)) {
         const el = document.querySelector(`.xuong-tag[data-xuong="${CSS.escape(kh)}"]`);
-        if (el) el.textContent = x ? chuXuong(x) : "";
+        if (el) { el.textContent = x ? chuXuong(x) : ""; el.classList.toggle("it", !!x && !x.du); }
       }
       const tt = $("ds").querySelector(".tomtat");
       if (!tt) return;
-      const co = dsGoi.filter((g) => daXet[khoa(g)]).length;
+      const co = dsGoi.filter((g) => daXet[khoa(g)]?.du).length;
       let dong = tt.querySelector(".xuong-dem");
       if (!dong) { dong = document.createElement("div"); dong.className = "xuong-dem xuong-tag"; tt.appendChild(dong); }
       const xong = dsGoi.every((g) => khoa(g) in daXet);
-      dong.textContent = `🪧 ${co} gói có hàng xưởng làm được${xong ? "" : " (đang xét…)"}`;
+      dong.textContent = `🪧 ${co} gói có hàng xưởng làm được (từ ${NGUONG_XUONG} cái)${xong ? "" : " (đang xét…)"}`;
     };
     capNhat();
     await Promise.all(Array.from({ length: 3 }, async () => {
@@ -297,7 +298,7 @@
       <div class="ten">${thoat(g.ten)}${sua}</div>
       <div class="ma">${thoat(g.ma_tbmt)}${ngayQuet ? ` · quét ${thoat(ddmm(ngayQuet))}` : ""}</div>
       <div class="ly">${thoat(g.mot_dong ?? "Máy chưa đọc xong gói này")}</div>
-      <div class="xuong-tag" data-xuong="${thoat(khoa(g))}">${daXet[khoa(g)] ? thoat(chuXuong(daXet[khoa(g)])) : ""}</div>
+      <div class="xuong-tag ${daXet[khoa(g)] && !daXet[khoa(g)].du ? "it" : ""}" data-xuong="${thoat(khoa(g))}">${daXet[khoa(g)] ? thoat(chuXuong(daXet[khoa(g)])) : ""}</div>
       ${g.sua_doi?.co_do ? `<div class="co-do">🚩 ${thoat(g.sua_doi.cau)}</div>` : ""}
       ${g.danh_gia_ai && !g.danh_gia_ai.nang ? `<div class="goi-y-ai">Gợi ý AI: ${thoat(g.danh_gia_ai.mot_dong)}</div>` : ""}
       ${chinh ? `<div class="dt-them"><div class="meta">${han(g)}</div>${nutPhanHoi(g, { gon: true })}</div>` : ""}
@@ -488,12 +489,19 @@
     return null;
   }
   /** { so_dong, nhom: [tên nhóm…] } hoặc null khi gói không có dòng hàng xưởng. */
+  // 04/12 (anh Sơn duyệt): luật đủ quy mô — cộng số lượng dòng hàng xưởng tính theo chiếc (cái, chiếc, bộ, tấm, biển);
+  // dưới NGUONG_XUONG thì là "ít" (🪧 xám). Dòng tính m²/mét là "biển lớn", không cộng.
+  const NGUONG_XUONG = 10;
+  const laChiec = (dvt) => /^(cái|chiếc|bộ|tấm|biển)$/.test(String(dvt ?? "").normalize("NFC").trim().toLowerCase());
+  const laMet = (dvt) => /^(m2|m²|m|mét|met|md)$/.test(String(dvt ?? "").normalize("NFC").trim().toLowerCase());
   function xetXuong(du) {
     const dong = (du.danh_muc_hang?.dong ?? []).filter((d) => nhomXuong(d.ten));
     if (!dong.length) return null;
-    return { so_dong: dong.length, nhom: [...new Set(dong.map((d) => nhomXuong(d.ten)))] };
+    const so = dong.filter((d) => laChiec(d.dvt)).reduce((t, d) => t + (Number(d.so_luong) || 0), 0);
+    const lon = dong.some((d) => laMet(d.dvt));
+    return { so_dong: dong.length, so, lon, du: so >= NGUONG_XUONG, nhom: [...new Set(dong.map((d) => nhomXuong(d.ten)))] };
   }
-  const chuXuong = (x) => `🪧 Có hàng xưởng làm được: ${x.so_dong} dòng (${x.nhom.join(", ")})`;
+  const chuXuong = (x) => `🪧 ${x.du ? "Có hàng xưởng làm được" : "Hàng xưởng (ít)"}: ${x.so.toLocaleString("vi-VN")} cái, ${x.so_dong} dòng (${x.nhom.join(", ")})${x.lon ? " · có biển lớn" : ""}`;
 
   // 02/12 (anh Sơn duyệt; 03/12 mở cho mọi gói): trích danh mục hàng Chương IV (tên, ĐVT, khối lượng) + địa điểm và
   // thời gian giao hàng ghi ngắn. Chỉ vẽ dữ liệu cổng soạn sẵn (danh_muc_hang), không tự suy luận.
@@ -610,7 +618,7 @@
       <div class="meta">${[g.ma_tbmt, g.ben_moi].filter(Boolean).map(thoat).join(" · ")} · ${thoat(noi(g) || "không ghi nơi")} · ${gia(g)} · ${han(g)}</div>
       <div class="mot-dong ${k}">${thoat(du.mot_dong ?? "Máy chưa đọc xong gói này")}</div>
       ${mucHdtt(du)}
-      ${xetXuong(du) ? `<div class="xuong-tom">${thoat(chuXuong(xetXuong(du)))}</div>` : ""}
+      ${xetXuong(du) ? `<div class="xuong-tom ${xetXuong(du).du ? "" : "it"}">${thoat(chuXuong(xetXuong(du)))}</div>` : ""}
       ${du.sua_doi ? `<div class="sua-doi ${du.sua_doi.co_do ? "co-do" : ""}">${du.sua_doi.co_do ? "🚩 " : ""}${thoat(du.sua_doi.cau)}</div>` : ""}
       ${nutPhanHoi({ ...g, phan_hoi: du.phan_hoi })}
       ${khoiAi(du.danh_gia_ai)}
