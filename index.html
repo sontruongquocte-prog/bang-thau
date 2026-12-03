@@ -460,7 +460,21 @@
     if (!/đòi HĐ/.test(du.mot_dong ?? "")) return "";
     const d = du.bang_kiem?.dong?.find((x) => /^Hợp đồng tương tự/i.test(x.nhan ?? ""));
     const muc = d ? d.nhan.replace(/^Hợp đồng tương tự\s*/i, "").trim() : "";
-    return `<div class="muc-hdtt">Mức HĐ tương tự gói cần: <b>${muc ? thoat(muc) : "máy chưa đọc được"}</b> · Giá gói: <b>${gia(du.goi)}</b></div>`;
+    const ny = du.chuong_iii?.bang_y?.length ?? 0;
+    return `<div class="muc-hdtt">Mức HĐ tương tự gói cần: <b>${muc ? thoat(muc) : "máy chưa đọc được"}</b> · Giá gói: <b>${gia(du.goi)}</b>${ny ? ` · theo Bảng Y: <b>${ny} nhóm hàng</b>, xem bảng dưới` : ""}</div>`;
+  }
+
+  // 04/12 (anh Sơn duyệt): Bảng Y Chương III — HĐ tương tự theo từng nhóm hàng. Chỉ hiện ở gói có Bảng Y.
+  // Ô năng lực SX chỉ là một con số trơn (vd "2", nghĩa không rõ) thì để trống; có chữ thì hiện nguyên văn.
+  function bangY(du) {
+    const y = du.chuong_iii?.bang_y ?? [];
+    if (!y.length) return "";
+    const nl = (v) => /^\s*[\d.,]*\s*$/.test(String(v ?? "")) ? "" : thoat(v);
+    const tien_ = (d) => typeof d.gia_tri === "number" ? tien(d.gia_tri) : thoat(d.gia_tri_tho ?? "");
+    const tc = (d) => d.linh_vuc && d.linh_vuc.trim() !== String(d.ten ?? "").trim()
+      ? `<div class="meta">${thoat(d.linh_vuc)}</div>` : "";
+    const dong = y.map((d) => `<tr><td class="stt">${thoat(d.stt)}</td><td>${thoat(d.ten)}${tc(d)}</td><td>${thoat(d.ma_hs ?? "—")}</td><td class="so">${tien_(d)}</td><td>${nl(d.nang_luc_sx)}</td></tr>`).join("");
+    return `<div class="dmh"><h4>Bảng Y — HĐ tương tự theo nhóm hàng (Chương III)</h4><table class="dm"><tr><th>STT</th><th>Nhóm hàng / tính chất</th><th>Mã HS</th><th>Giá trị HĐ cần</th><th>Năng lực SX</th></tr>${dong}</table></div>`;
   }
 
   // AI đánh giá hợp đồng tương tự (ticket 14): nâng → một dòng đã là "AI đánh giá: …"; không nâng → gợi ý.
@@ -533,6 +547,7 @@
       ${khoiAi(du.danh_gia_ai)}
       ${nutAi(du)}
       ${bangKiem(du, { chiLoi: dt })}
+      ${bangY(du)}
       ${bangHang(du)}
       ${dt && du.bang_kiem ? `<div class="ghi">Xem nguyên văn hồ sơ và ảnh chụp: mở trên máy tính.</div>` : ""}
       ${du.ban_cu ? `<details class="ban-cu"><summary>Bản trước (lần ${thoat(du.ban_cu.phien_ban)}): ${thoat(TEN_NHOM[du.ban_cu.nhom_hien_thi] ?? "")}</summary>
