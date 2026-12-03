@@ -121,6 +121,17 @@
     details.nv img { max-width: 100%; border: 1px solid var(--vien); border-radius: 6px; margin-top: 6px; }
     .ghi { color: var(--phu); font-size: 13px; margin-top: 10px; }
     .dong-x { display: none; }
+    /* 02/12: bảng trích danh mục hàng (Chương IV) cho gói Nên làm. */
+    .dmh { margin-top: 18px; border-top: 1px dashed var(--vien); padding-top: 12px; }
+    .dmh h4 { margin: 0 0 6px; font-size: 15px; }
+    .dmh .tt-ngan { font-size: 14px; margin-bottom: 6px; }
+    .dmh .tt-ngan b { color: var(--phu); font-weight: 600; }
+    table.dm { width: 100%; border-collapse: collapse; font-size: 14px; }
+    table.dm th, table.dm td { border-bottom: 1px solid var(--vien); padding: 5px 8px; text-align: left; vertical-align: top; }
+    table.dm th { font-weight: 600; color: var(--phu); font-size: 13px; background: var(--nen); }
+    table.dm td.so { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    table.dm td.stt { color: var(--phu); width: 3em; }
+    details.dm-them summary { color: var(--nhan); cursor: pointer; font-size: 13.5px; margin-top: 6px; }
 
     /* Điện thoại: bản gọn. Một cột; chi tiết gói phủ toàn màn hình. */
     @media (max-width: 720px) {
@@ -415,6 +426,33 @@
     return `<div class="giai">${h}</div>`;
   }
 
+  // 02/12 (anh Sơn duyệt): gói Nên làm → trích danh mục hàng Chương IV (tên, ĐVT, khối lượng) + địa điểm và
+  // thời gian giao hàng ghi ngắn. Chỉ vẽ dữ liệu cổng soạn sẵn (danh_muc_hang), không tự suy luận.
+  const SO_DONG_HIEN = 15;
+  function gonDiaDiem(s) {
+    // "Ban QLDA … – số 3 phố An Dương – phường Hồng Hà – thành phố Hà Nội" → giữ 2 đoạn cuối.
+    const p = String(s ?? "").split(/\s*[–;]\s*|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+    return p.length > 2 ? p.slice(-2).join(", ") : p.join(", ");
+  }
+  const khac = (ds) => [...new Set(ds.map((x) => String(x ?? "").trim()).filter(Boolean))];
+  function bangHang(du) {
+    const dong = du.danh_muc_hang?.dong ?? [];
+    if (!dong.length) {
+      return `<div class="dmh"><h4>Danh mục hàng (Chương IV)</h4><div class="meta">Máy chưa trích được danh mục hàng của gói này — anh mở hồ sơ xem.</div></div>`;
+    }
+    const dd = khac(dong.map((d) => gonDiaDiem(d.dia_diem)));
+    const td = khac(dong.map((d) => d.tien_do));
+    const ngan = (ds, gioiHan) => ds.length > gioiHan ? `${ds.slice(0, gioiHan).map(thoat).join("; ")} (và ${ds.length - gioiHan} nơi khác)` : ds.map(thoat).join("; ");
+    const tt = `<div class="tt-ngan"><b>Địa điểm giao hàng:</b> ${dd.length ? ngan(dd, 2) : "không ghi"} · <b>Giao hàng:</b> ${td.length ? ngan(td, 2) : "không ghi"}</div>`;
+    const so = (v) => typeof v === "number" ? v.toLocaleString("vi-VN") : thoat(v ?? "");
+    const hang = (d) => `<tr><td class="stt">${thoat(d.stt)}</td><td>${thoat(d.ten)}</td><td>${thoat(d.dvt)}</td><td class="so">${so(d.so_luong)}</td></tr>`;
+    const dau = `<tr><th>STT</th><th>Tên hàng</th><th>ĐVT</th><th>Khối lượng</th></tr>`;
+    const truoc = dong.slice(0, SO_DONG_HIEN).map(hang).join("");
+    const sau = dong.length > SO_DONG_HIEN
+      ? `<details class="dm-them"><summary>Xem thêm ${dong.length - SO_DONG_HIEN} dòng</summary><table class="dm">${dau}${dong.slice(SO_DONG_HIEN).map(hang).join("")}</table></details>` : "";
+    return `<div class="dmh"><h4>Danh mục hàng (Chương IV) — ${dong.length} dòng</h4>${tt}<table class="dm">${dau}${truoc}</table>${sau}</div>`;
+  }
+
   // AI đánh giá hợp đồng tương tự (ticket 14): nâng → một dòng đã là "AI đánh giá: …"; không nâng → gợi ý.
   // "Xem đầy đủ" = toàn văn AI + ghi chú máy soát số.
   function khoiAi(a) {
@@ -484,6 +522,7 @@
       ${khoiAi(du.danh_gia_ai)}
       ${nutAi(du)}
       ${bangKiem(du, { chiLoi: dt })}
+      ${k === "nen_lam" ? bangHang(du) : ""}
       ${dt && du.bang_kiem ? `<div class="ghi">Xem nguyên văn hồ sơ và ảnh chụp: mở trên máy tính.</div>` : ""}
       ${du.ban_cu ? `<details class="ban-cu"><summary>Bản trước (lần ${thoat(du.ban_cu.phien_ban)}): ${thoat(TEN_NHOM[du.ban_cu.nhom_hien_thi] ?? "")}</summary>
         <div class="meta">${thoat(du.ban_cu.mot_dong ?? "")}</div>${bangKiem({ bang_kiem: du.ban_cu.bang_kiem }, { chiLoi: dt })}</details>` : ""}
