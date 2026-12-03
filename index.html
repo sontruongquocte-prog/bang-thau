@@ -121,6 +121,7 @@
     details.nv img { max-width: 100%; border: 1px solid var(--vien); border-radius: 6px; margin-top: 6px; }
     .ghi { color: var(--phu); font-size: 13px; margin-top: 10px; }
     .dong-x { display: none; }
+    .muc-hdtt { margin-top: 4px; font-size: 14.5px; color: var(--phu); } .muc-hdtt b { color: var(--chu); }
     /* 02/12: bảng trích danh mục hàng (Chương IV) cho gói Nên làm. */
     .dmh { margin-top: 18px; border-top: 1px dashed var(--vien); padding-top: 12px; }
     .dmh h4 { margin: 0 0 6px; font-size: 15px; }
@@ -453,6 +454,15 @@
     return `<div class="dmh"><h4>Danh mục hàng (Chương IV) — ${dong.length} dòng</h4>${tt}<table class="dm">${dau}${truoc}</table>${sau}</div>`;
   }
 
+  // 04/12 (anh Sơn yêu cầu): câu "Gói đòi HĐ «…»" kèm mức giá trị HĐ tương tự gói cần + giá gói, để người soát
+  // đối chiếu khi Sheet năng lực thiếu HĐ. Lấy nguyên nhãn dòng bảng kiểm do cổng soạn, không tự tính.
+  function mucHdtt(du) {
+    if (!/đòi HĐ/.test(du.mot_dong ?? "")) return "";
+    const d = du.bang_kiem?.dong?.find((x) => /^Hợp đồng tương tự/i.test(x.nhan ?? ""));
+    const muc = d ? d.nhan.replace(/^Hợp đồng tương tự\s*/i, "").trim() : "";
+    return `<div class="muc-hdtt">Mức HĐ tương tự gói cần: <b>${muc ? thoat(muc) : "máy chưa đọc được"}</b> · Giá gói: <b>${gia(du.goi)}</b></div>`;
+  }
+
   // AI đánh giá hợp đồng tương tự (ticket 14): nâng → một dòng đã là "AI đánh giá: …"; không nâng → gợi ý.
   // "Xem đầy đủ" = toàn văn AI + ghi chú máy soát số.
   function khoiAi(a) {
@@ -517,6 +527,7 @@
       <div class="ten-goi">${thoat(g.ten)}</div>
       <div class="meta">${[g.ma_tbmt, g.ben_moi].filter(Boolean).map(thoat).join(" · ")} · ${thoat(noi(g) || "không ghi nơi")} · ${gia(g)} · ${han(g)}</div>
       <div class="mot-dong ${k}">${thoat(du.mot_dong ?? "Máy chưa đọc xong gói này")}</div>
+      ${mucHdtt(du)}
       ${du.sua_doi ? `<div class="sua-doi ${du.sua_doi.co_do ? "co-do" : ""}">${du.sua_doi.co_do ? "🚩 " : ""}${thoat(du.sua_doi.cau)}</div>` : ""}
       ${nutPhanHoi({ ...g, phan_hoi: du.phan_hoi })}
       ${khoiAi(du.danh_gia_ai)}
