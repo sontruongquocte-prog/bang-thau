@@ -121,6 +121,10 @@
     details.nv img { max-width: 100%; border: 1px solid var(--vien); border-radius: 6px; margin-top: 6px; }
     .ghi { color: var(--phu); font-size: 13px; margin-top: 10px; }
     .dong-x { display: none; }
+    /* 04/12: hàng xưởng làm được */
+    table.dm tr.xuong td { background: var(--vang-nen); }
+    .xuong-tag { font-size: 12.5px; font-weight: 600; color: var(--vang); margin-top: 3px; }
+    .xuong-tom { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--vang-nen); color: var(--vang); font-weight: 600; font-size: 14px; }
     .muc-hdtt { margin-top: 4px; font-size: 14.5px; color: var(--phu); } .muc-hdtt b { color: var(--chu); }
     /* 02/12: bảng trích danh mục hàng (Chương IV) cho gói Nên làm. */
     .dmh { margin-top: 18px; border-top: 1px dashed var(--vien); padding-top: 12px; }
@@ -196,6 +200,40 @@
   // ── Trạng thái trang
   let dsGoi = [];          // gói đang hiện ở cột trái (theo ngày hoặc đã chọn làm)
   const chiTiet = {};      // khóa gói → dữ liệu /goi đã tải
+  const daXet = {};        // khóa gói → kết quả xetXuong (null = không có hàng xưởng); 04/12
+  let lanXuong = 0;
+  /** 04/12: tải ngầm chi tiết các gói đang hiện (3 gói một lúc) để gắn 🪧 lên thẻ — chi tiết tải rồi thì mở gói nhanh hơn. */
+  async function quetXuong(ds) {
+    const lan = ++lanXuong;
+    const can = ds.filter((g) => !(khoa(g) in daXet));
+    let i = 0;
+    const capNhat = () => {
+      for (const [kh, x] of Object.entries(daXet)) {
+        const el = document.querySelector(`.xuong-tag[data-xuong="${CSS.escape(kh)}"]`);
+        if (el) el.textContent = x ? chuXuong(x) : "";
+      }
+      const tt = $("ds").querySelector(".tomtat");
+      if (!tt) return;
+      const co = dsGoi.filter((g) => daXet[khoa(g)]).length;
+      let dong = tt.querySelector(".xuong-dem");
+      if (!dong) { dong = document.createElement("div"); dong.className = "xuong-dem xuong-tag"; tt.appendChild(dong); }
+      const xong = dsGoi.every((g) => khoa(g) in daXet);
+      dong.textContent = `🪧 ${co} gói có hàng xưởng làm được${xong ? "" : " (đang xét…)"}`;
+    };
+    capNhat();
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      while (i < can.length && lan === lanXuong) {
+        const g = can[i++];
+        const kh = khoa(g);
+        try {
+          const du = chiTiet[kh] ?? await goiCong(`/goi?ma=${encodeURIComponent(g.ma_tbmt)}&pb=${encodeURIComponent(g.phien_ban)}`);
+          chiTiet[kh] = du;
+          daXet[kh] = xetXuong(du);
+        } catch { /* lỗi một gói: bỏ qua, lần sau thử lại */ }
+        if (lan === lanXuong) capNhat();
+      }
+    }));
+  }
   let dangMo = null;       // khóa gói đang hiện ở cột phải
 
   function docHash() {
@@ -259,6 +297,7 @@
       <div class="ten">${thoat(g.ten)}${sua}</div>
       <div class="ma">${thoat(g.ma_tbmt)}${ngayQuet ? ` · quét ${thoat(ddmm(ngayQuet))}` : ""}</div>
       <div class="ly">${thoat(g.mot_dong ?? "Máy chưa đọc xong gói này")}</div>
+      <div class="xuong-tag" data-xuong="${thoat(khoa(g))}">${daXet[khoa(g)] ? thoat(chuXuong(daXet[khoa(g)])) : ""}</div>
       ${g.sua_doi?.co_do ? `<div class="co-do">🚩 ${thoat(g.sua_doi.cau)}</div>` : ""}
       ${g.danh_gia_ai && !g.danh_gia_ai.nang ? `<div class="goi-y-ai">Gợi ý AI: ${thoat(g.danh_gia_ai.mot_dong)}</div>` : ""}
       ${chinh ? `<div class="dt-them"><div class="meta">${han(g)}</div>${nutPhanHoi(g, { gon: true })}</div>` : ""}
@@ -427,6 +466,35 @@
     return `<div class="giai">${h}</div>`;
   }
 
+  // 04/12 (anh Sơn duyệt, bước 1): đánh dấu 🪧 hàng xưởng làm được. Bản sao tab "Hàng xưởng làm được" trong Sheet
+  // năng lực (dòng Bật = Có) ngày 04/12 — bước 2 máy chủ sẽ đọc thẳng Sheet. So khớp CÓ DẤU, không phân biệt hoa thường.
+  const HANG_XUONG = [
+    { nhom: "Biển báo", co: ["biển báo", "biển cấm", "biển cảnh báo", "biển nguy hiểm", "biển chỉ dẫn", "biển an toàn"], tru: ["biển số xe"] },
+    { nhom: "Biển tên", co: ["biển tên", "biển cầu dao", "biển trạm", "biển số cột", "biển đánh số", "biển lộ"], tru: [] },
+    { nhom: "Quy trình, nội quy, tiêu lệnh", co: ["biển quy trình", "nội quy", "tiêu lệnh"], tru: [] },
+    { nhom: "Sơ đồ", co: ["sơ đồ"], tru: ["bảng mạch", "mạch điện tử"] },
+    { nhom: "Bảng, pano", co: ["bảng tên", "bảng hiệu", "bảng thông tin", "bảng tin", "pano", "panô", "biển bảng"], tru: ["bảng mạch", "bảng điện", "bảng điều khiển", "phiến"] },
+    { nhom: "Decal, tem, nhãn", co: ["decal", "đề can", "tem cảnh báo", "tem nhãn", "nhãn cảnh báo", "nhãn an toàn"], tru: ["tem bảo hành", "tem chống giả"] },
+    { nhom: "Khung, cột biển", co: ["khung biển", "giá đỡ biển", "cột biển", "chân biển"], tru: [] },
+    { nhom: "Cọc mốc", co: ["cọc mốc", "mốc ranh giới", "mốc hành lang", "cọc tiêu", "mốc báo hiệu"], tru: [] },
+    { nhom: "Biển giao thông", co: ["biển giao thông", "biển hiệu lệnh", "biển phản quang"], tru: [] },
+  ];
+  function nhomXuong(ten) {
+    const t = String(ten ?? "").normalize("NFC").toLowerCase();
+    for (const h of HANG_XUONG) {
+      if (h.tru.some((x) => t.includes(x))) continue;
+      if (h.co.some((x) => t.includes(x))) return h.nhom;
+    }
+    return null;
+  }
+  /** { so_dong, nhom: [tên nhóm…] } hoặc null khi gói không có dòng hàng xưởng. */
+  function xetXuong(du) {
+    const dong = (du.danh_muc_hang?.dong ?? []).filter((d) => nhomXuong(d.ten));
+    if (!dong.length) return null;
+    return { so_dong: dong.length, nhom: [...new Set(dong.map((d) => nhomXuong(d.ten)))] };
+  }
+  const chuXuong = (x) => `🪧 Có hàng xưởng làm được: ${x.so_dong} dòng (${x.nhom.join(", ")})`;
+
   // 02/12 (anh Sơn duyệt; 03/12 mở cho mọi gói): trích danh mục hàng Chương IV (tên, ĐVT, khối lượng) + địa điểm và
   // thời gian giao hàng ghi ngắn. Chỉ vẽ dữ liệu cổng soạn sẵn (danh_muc_hang), không tự suy luận.
   const SO_DONG_HIEN = 15;
@@ -446,7 +514,7 @@
     const ngan = (ds, gioiHan) => ds.length > gioiHan ? `${ds.slice(0, gioiHan).map(thoat).join("; ")} (và ${ds.length - gioiHan} nơi khác)` : ds.map(thoat).join("; ");
     const tt = `<div class="tt-ngan"><b>Địa điểm giao hàng:</b> ${dd.length ? ngan(dd, 2) : "không ghi"} · <b>Giao hàng:</b> ${td.length ? ngan(td, 2) : "không ghi"}</div>`;
     const so = (v) => typeof v === "number" ? v.toLocaleString("vi-VN") : thoat(v ?? "");
-    const hang = (d) => `<tr><td class="stt">${thoat(d.stt)}</td><td>${thoat(d.ten)}</td><td>${thoat(d.dvt)}</td><td class="so">${so(d.so_luong)}</td></tr>`;
+    const hang = (d) => `<tr${nhomXuong(d.ten) ? ' class="xuong"' : ""}><td class="stt">${thoat(d.stt)}</td><td>${nhomXuong(d.ten) ? "🪧 " : ""}${thoat(d.ten)}</td><td>${thoat(d.dvt)}</td><td class="so">${so(d.so_luong)}</td></tr>`;
     const dau = `<tr><th>STT</th><th>Tên hàng</th><th>ĐVT</th><th>Khối lượng</th></tr>`;
     const truoc = dong.slice(0, SO_DONG_HIEN).map(hang).join("");
     const sau = dong.length > SO_DONG_HIEN
@@ -542,6 +610,7 @@
       <div class="meta">${[g.ma_tbmt, g.ben_moi].filter(Boolean).map(thoat).join(" · ")} · ${thoat(noi(g) || "không ghi nơi")} · ${gia(g)} · ${han(g)}</div>
       <div class="mot-dong ${k}">${thoat(du.mot_dong ?? "Máy chưa đọc xong gói này")}</div>
       ${mucHdtt(du)}
+      ${xetXuong(du) ? `<div class="xuong-tom">${thoat(chuXuong(xetXuong(du)))}</div>` : ""}
       ${du.sua_doi ? `<div class="sua-doi ${du.sua_doi.co_do ? "co-do" : ""}">${du.sua_doi.co_do ? "🚩 " : ""}${thoat(du.sua_doi.cau)}</div>` : ""}
       ${nutPhanHoi({ ...g, phan_hoi: du.phan_hoi })}
       ${khoiAi(du.danh_gia_ai)}
@@ -617,6 +686,7 @@
         }
         daTai = khoaDs;
         locTim();
+        quetXuong(dsGoi);
       } catch (e) {
         if (lan !== lanTai) return;
         ds.innerHTML = `<div class="bao loi">Không tải được: ${thoat(e.message)}</div>`;
