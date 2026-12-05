@@ -221,7 +221,7 @@
       let dong = tt.querySelector(".xuong-dem");
       if (!dong) { dong = document.createElement("div"); dong.className = "xuong-dem xuong-tag"; tt.appendChild(dong); }
       const xong = dsGoi.every((g) => khoa(g) in daXet);
-      dong.textContent = `🪧 ${co} gói có hàng xưởng làm được (từ ${NGUONG_XUONG} cái)${xong ? "" : " (đang xét…)"}`;
+      dong.textContent = `[Xưởng] ${co} gói có hàng xưởng làm được (từ ${NGUONG_XUONG} cái)${xong ? "" : " (đang xét…)"}`;
     };
     capNhat();
     await Promise.all(Array.from({ length: 3 }, async () => {
@@ -536,7 +536,7 @@
     const lon = dong.some((d) => laMet(d.dvt));
     return { so_dong: dong.length, so, lon, du: so >= NGUONG_XUONG, nhom: [...new Set(dong.map((d) => nhomXuong(d.ten)))] };
   }
-  const chuXuong = (x) => `🪧 ${x.du ? "Có hàng xưởng làm được" : "Hàng xưởng (ít)"}: ${x.so.toLocaleString("vi-VN")} cái, ${x.so_dong} dòng (${x.nhom.join(", ")})${x.lon ? " · có biển lớn" : ""}`;
+  const chuXuong = (x) => `[Xưởng] ${x.du ? "Có hàng xưởng làm được" : "Hàng xưởng (ít)"}: ${x.so.toLocaleString("vi-VN")} cái, ${x.so_dong} dòng (${x.nhom.join(", ")})${x.lon ? " · có biển lớn" : ""}`;
 
   // 02/12 (anh Sơn duyệt; 03/12 mở cho mọi gói): trích danh mục hàng Chương IV (tên, ĐVT, khối lượng) + địa điểm và
   // thời gian giao hàng ghi ngắn. Chỉ vẽ dữ liệu cổng soạn sẵn (danh_muc_hang), không tự suy luận.
@@ -557,7 +557,7 @@
     const ngan = (ds, gioiHan) => ds.length > gioiHan ? `${ds.slice(0, gioiHan).map(thoat).join("; ")} (và ${ds.length - gioiHan} nơi khác)` : ds.map(thoat).join("; ");
     const tt = `<div class="tt-ngan"><b>Địa điểm giao hàng:</b> ${dd.length ? ngan(dd, 2) : "không ghi"} · <b>Giao hàng:</b> ${td.length ? ngan(td, 2) : "không ghi"}</div>`;
     const so = (v) => typeof v === "number" ? v.toLocaleString("vi-VN") : thoat(v ?? "");
-    const hang = (d) => `<tr${nhomXuong(d.ten) ? ' class="xuong"' : ""}><td class="stt">${thoat(d.stt)}</td><td>${nhomXuong(d.ten) ? "🪧 " : ""}${thoat(d.ten)}</td><td>${thoat(d.dvt)}</td><td class="so">${so(d.so_luong)}</td></tr>`;
+    const hang = (d) => `<tr${nhomXuong(d.ten) ? ' class="xuong"' : ""}><td class="stt">${thoat(d.stt)}</td><td>${nhomXuong(d.ten) ? "[Xưởng] " : ""}${thoat(d.ten)}</td><td>${thoat(d.dvt)}</td><td class="so">${so(d.so_luong)}</td></tr>`;
     const dau = `<tr><th>STT</th><th>Tên hàng</th><th>ĐVT</th><th>Khối lượng</th></tr>`;
     const truoc = dong.slice(0, SO_DONG_HIEN).map(hang).join("");
     const sau = dong.length > SO_DONG_HIEN
