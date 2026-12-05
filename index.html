@@ -58,6 +58,7 @@
     .muc:hover { background: var(--the); border-color: var(--vien); }
     .muc.chon { background: var(--chon); border-color: var(--nhan); }
     .muc.nen_lam { border-left: 4px solid var(--xanh); } .muc.can_xem { border-left: 4px solid var(--vang-vien); }
+    .muc.sat { border-left-color: var(--do); } /* 06/12: tab Còn hạn — còn ≤ 3 ngày */
     .muc .ten { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2;
       -webkit-box-orient: vertical; overflow: hidden; }
     .muc .ly { font-size: 13px; color: var(--phu); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2;
@@ -171,6 +172,7 @@
     <h1>Bảng thầu</h1>
     <div class="tab" role="tablist">
       <button id="tab-ngay" role="tab" aria-selected="true">Theo ngày</button>
+      <button id="tab-con" role="tab" aria-selected="false">Còn hạn</button>
       <button id="tab-chon" role="tab" aria-selected="false">Đã chọn làm</button>
     </div>
     <div class="ngay" id="chon-ngay-hang">
@@ -410,9 +412,42 @@
         `<div class="bao khong-thay">Không thấy gói nào khớp "${thoat(chu)}" trong ${SO_NGAY_TIM} ngày gần nhất.</div>`) +
       (hong ? `<div class="bao loi">${hong} ngày không tải được — kết quả có thể thiếu. Anh thử tìm lại sau.</div>` : "");
   }
+  // ── Tab Còn hạn (06/12, anh Sơn duyệt): gói "Nên làm" quét trong 30 ngày, chưa đóng thầu, anh chưa bấm Làm/Bỏ.
+  // Một gói quét nhiều ngày hoặc có sửa đổi → xét theo lần quét mới nhất. Dùng chung bộ nhớ tải 30 ngày với ô tìm.
+  const conMo = (g) => Date.parse(g.han_dong + "+07:00") > Date.now();
+  const daQuyet = (g) => g.phan_hoi?.loai === "lam" || g.phan_hoi?.loai === "bo";
+  async function taiConHan() {
+    const ngays = Array.from({ length: SO_NGAY_TIM }, (_, i) => congNgay(homNayVN(), -i));
+    const kq = await chayGioiHan(ngays, 6, taiNgay);
+    const da = new Set();
+    const ds = [];
+    let hong = 0;
+    ngays.forEach((n, i) => {
+      if (!kq[i]) { hong++; return; }
+      const goi = [...goiHien(kq[i])].sort((a, b) => b.phien_ban.localeCompare(a.phien_ban)); // bản sửa đổi mới trước
+      for (const g of goi) {
+        if (da.has(g.ma_tbmt)) continue;
+        da.add(g.ma_tbmt);
+        if ((g.nhom_hien_thi ?? "can_xem") === "nen_lam" && conMo(g) && !daQuyet(g)) ds.push({ g, n });
+      }
+    });
+    ds.sort((a, b) => a.g.han_dong.localeCompare(b.g.han_dong)); // hạn đóng gần nhất lên đầu
+    return { ds, hong };
+  }
+  const chuConHan = (n) => `Còn hạn: ${n} gói nên làm chưa quyết`;
+  function veConHan({ ds, hong }, chon) {
+    const dt = laDienThoai();
+    const the = ds.map(({ g, n }) => mucGoi(g, !dt && khoa(g) === chon, n)
+      .replace('class="muc ', `class="muc ${conNgay(g) <= 3 ? "sat " : ""}`)).join("");
+    $("ds").innerHTML = `<div class="tomtat"><span class="dem-con">${chuConHan(ds.length)}</span></div>` +
+      (the || `<div class="bao">Không còn gói nên làm nào chưa quyết.</div>`) +
+      (hong ? `<div class="bao loi">${hong} ngày không tải được — danh sách có thể thiếu. Anh mở lại tab sau.</div>` : "");
+    return ds.map((x) => x.g);
+  }
+
   let henTim;
   function capNhatTim() {
-    if (docHash().xem === "chon") return locTim();
+    if (docHash().xem === "chon" || docHash().xem === "con") return locTim();
     if ($("tim").value.trim()) return timMoiNgay();
     lanTim++;
     daTai = null;
@@ -662,20 +697,22 @@
   async function tai() {
     const { ngay, k, xem, goi } = docHash();
     const chon = xem === "chon";
-    $("tab-ngay").setAttribute("aria-selected", String(!chon));
+    const con = xem === "con";
+    $("tab-ngay").setAttribute("aria-selected", String(!chon && !con));
+    $("tab-con").setAttribute("aria-selected", String(con));
     $("tab-chon").setAttribute("aria-selected", String(chon));
-    $("chon-ngay-hang").hidden = chon;
+    $("chon-ngay-hang").hidden = chon || con;
     const ds = $("ds");
     if (!k) { ds.innerHTML = `<div class="bao loi">Link thiếu mã. Mở lại link trong tin Telegram.</div>`; return; }
     const n = ngay || homNayVN();
     $("chon-ngay").value = n;
     // Đang tìm mọi ngày: cột trái là kết quả tìm, giữ nguyên khi mở gói (kể cả gói ở ngày khác).
-    if (!chon && $("tim").value.trim()) {
+    if (!chon && !con && $("tim").value.trim()) {
       if (daTai !== "tim") await timMoiNgay();
       await moGoi(goi ?? null);
       return;
     }
-    const khoaDs = `${chon ? "chon" : n}`;
+    const khoaDs = `${chon ? "chon" : con ? "con" : n}`;
     if (daTai !== khoaDs) {
       const lan = ++lanTai;
       ds.innerHTML = `<div class="bao">Đang tải…</div>`;
@@ -687,6 +724,11 @@
           const dt = laDienThoai();
           ds.innerHTML = `<div class="tomtat">Đã chọn làm: ${du.goi.length} gói</div>` +
             (du.goi.map((g) => mucGoi(g, !dt && khoa(g) === goi)).join("") || `<div class="bao">Chưa chọn gói nào.</div>`);
+        } else if (con) {
+          ds.innerHTML = `<div class="bao">Đang tải gói nên làm trong ${SO_NGAY_TIM} ngày gần nhất…</div>`;
+          const du = await taiConHan();
+          if (lan !== lanTai) return;
+          dsGoi = veConHan(du, goi);
         } else {
           const du = await goiCong(`/bang?ngay=${n}`);
           if (lan !== lanTai) return;
@@ -736,6 +778,13 @@
           k.outerHTML = nutPhanHoi({ ma_tbmt: ma, phien_ban: pb, phan_hoi }, { gon });
         }
         if (docHash().xem === "chon") daTai = null; // danh sách Đã chọn làm đổi
+        // Tab Còn hạn: bấm Làm / Bỏ → gói rời danh sách ngay (dữ liệu trong bộ nhớ đã ghi phan_hoi mới nên không hiện lại).
+        if (docHash().xem === "con" && (phan_hoi?.loai === "lam" || phan_hoi?.loai === "bo")) {
+          document.querySelector(`#ds .muc[data-goi="${CSS.escape(kh)}"]`)?.remove();
+          dsGoi = dsGoi.filter((x) => khoa(x) !== kh);
+          const dem = $("ds").querySelector(".dem-con");
+          if (dem) dem.textContent = chuConHan(dsGoi.length);
+        }
       } catch (err) {
         tt.className = "tt loi"; tt.textContent = err.message;
         for (const x of khung.querySelectorAll("button")) x.disabled = false;
@@ -787,6 +836,7 @@
   });
   $("tab-ngay").onclick = () => datHash({ xem: "", goi: "" });
   $("tab-chon").onclick = () => datHash({ xem: "chon", goi: "" });
+  $("tab-con").onclick = () => { boTim(); datHash({ xem: "con", goi: "" }); };
   $("truoc").onclick = () => boTim() || datHash({ ngay: congNgay($("chon-ngay").value || homNayVN(), -1), goi: "" });
   $("sau").onclick = () => boTim() || datHash({ ngay: congNgay($("chon-ngay").value || homNayVN(), 1), goi: "" });
   $("chon-ngay").onchange = (e) => e.target.value && (boTim() || datHash({ ngay: e.target.value, goi: "" }));
